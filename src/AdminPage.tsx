@@ -7,6 +7,7 @@ interface Cycle {
   capacity: number
   paid_count: number
   remaining: number
+  active: boolean
   updated_at: string
 }
 
@@ -21,7 +22,7 @@ export default function AdminPage() {
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState({ name: '', cycleEndDate: '', capacity: '', paidCount: '' })
+  const [form, setForm] = useState({ name: '', cycleEndDate: '', capacity: '', paidCount: '', active: false })
   const [submitting, setSubmitting] = useState(false)
 
   async function fetchCycles() {
@@ -51,15 +52,30 @@ export default function AdminPage() {
           cycleEndDate: form.cycleEndDate,
           capacity: Number(form.capacity),
           paidCount: Number(form.paidCount),
+          active: form.active,
         }),
       })
       if (!res.ok) throw new Error('Failed to create cycle')
-      setForm({ name: '', cycleEndDate: '', capacity: '', paidCount: '' })
+      setForm({ name: '', cycleEndDate: '', capacity: '', paidCount: '', active: false })
       await fetchCycles()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleToggleActive(id: string, current: boolean) {
+    try {
+      const res = await fetch(`${API}/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !current }),
+      })
+      if (!res.ok) throw new Error('Failed to update cycle')
+      await fetchCycles()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unknown error')
     }
   }
 
@@ -135,6 +151,14 @@ export default function AdminPage() {
               style={styles.input}
             />
           </label>
+          <label style={{ ...styles.label, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={form.active}
+              onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
+            />
+            Active
+          </label>
           <button type="submit" disabled={submitting} style={styles.addBtn}>
             {submitting ? 'Adding…' : 'Add Cycle'}
           </button>
@@ -149,7 +173,7 @@ export default function AdminPage() {
         ) : currentCycles.length === 0 ? (
           <p style={styles.muted}>No active cycles.</p>
         ) : (
-          <CycleTable cycles={currentCycles} onDelete={handleDelete} highlight />
+          <CycleTable cycles={currentCycles} onDelete={handleDelete} onToggleActive={handleToggleActive} highlight />
         )}
       </section>
 
@@ -161,7 +185,7 @@ export default function AdminPage() {
         ) : pastCycles.length === 0 ? (
           <p style={styles.muted}>No past cycles.</p>
         ) : (
-          <CycleTable cycles={pastCycles} onDelete={handleDelete} />
+          <CycleTable cycles={pastCycles} onDelete={handleDelete} onToggleActive={handleToggleActive} />
         )}
       </section>
     </div>
@@ -171,17 +195,19 @@ export default function AdminPage() {
 function CycleTable({
   cycles,
   onDelete,
+  onToggleActive,
   highlight = false,
 }: {
   cycles: Cycle[]
   onDelete: (id: string) => void
+  onToggleActive: (id: string, current: boolean) => void
   highlight?: boolean
 }) {
   return (
     <table style={styles.table}>
       <thead>
         <tr>
-          {['Name', 'End Date', 'Capacity', 'Paid', 'Remaining', 'Updated', ''].map((h) => (
+          {['Name', 'End Date', 'Capacity', 'Paid', 'Remaining', 'Active', 'Updated', ''].map((h) => (
             <th key={h} style={styles.th}>{h}</th>
           ))}
         </tr>
@@ -194,6 +220,14 @@ function CycleTable({
             <td style={styles.td}>{c.capacity}</td>
             <td style={styles.td}>{c.paid_count}</td>
             <td style={styles.td}>{c.remaining}</td>
+            <td style={styles.td}>
+              <button
+                onClick={() => onToggleActive(c.cycle_id, c.active)}
+                style={c.active ? styles.activeBtn : styles.inactiveBtn}
+              >
+                {c.active ? 'Active' : 'Inactive'}
+              </button>
+            </td>
             <td style={styles.td}>{new Date(c.updated_at).toLocaleString()}</td>
             <td style={styles.td}>
               <button onClick={() => onDelete(c.cycle_id)} style={styles.deleteBtn}>
@@ -293,6 +327,24 @@ const styles: Record<string, React.CSSProperties> = {
   currentRow: {
     background: '#172554',
     borderLeft: '3px solid #3b82f6',
+  },
+  activeBtn: {
+    background: '#14532d',
+    color: '#86efac',
+    border: 'none',
+    borderRadius: 4,
+    padding: '0.3rem 0.7rem',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
+  },
+  inactiveBtn: {
+    background: '#1e293b',
+    color: '#64748b',
+    border: '1px solid #334155',
+    borderRadius: 4,
+    padding: '0.3rem 0.7rem',
+    cursor: 'pointer',
+    fontSize: '0.8rem',
   },
   deleteBtn: {
     background: '#7f1d1d',
